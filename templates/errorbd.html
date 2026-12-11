@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+
+{% block title %}Error de base de datos{% endblock %}
+
+{% block content %}
+<div class="py-3">
+    <div class="alert alert-danger" role="alert">
+        <h4 class="alert-heading">Error de conexión o base de datos</h4>
+        <p>{{ mensaje or 'Ocurrió un problema al comunicarse con la base de datos.' }}</p>
+    </div>
+    <a href="{{ url_for('home') }}" class="btn btn-secondary">Volver al inicio</a>
+</div>
+{% endblock %}

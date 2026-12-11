@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+
+{% block title %}{{ titulo or 'Productos' }}{% endblock %}
+
+{% block content %}
+<div class="py-3">
+    <h1>{{ titulo or 'Productos' }}</h1>
+    <p class="lead">{{ mensaje or 'Gestión de productos' }}</p>
+</div>
+{% endblock %}
