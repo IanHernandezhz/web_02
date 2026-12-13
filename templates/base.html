@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
@@ -33,13 +33,14 @@
             </ul>
 
             <div class="navbar-nav ml-auto align-items-center">
-                {% if session.get('nickname') %}
+                {% set usuario_actual = session.get('nickname') or session.get('usuario') %}
+                {% if usuario_actual %}
                     <span class="navbar-text text-light mr-3">
-                        {{ session.get('nombre') or session.get('nickname') }}
+                        {{ session.get('nombre') or usuario_actual }}
                     </span>
                     <a class="btn btn-outline-light btn-sm" href="{{ url_for('logout') }}">Cerrar sesión</a>
                 {% else %}
-                    <a class="btn btn-outline-light btn-sm" href="/">Iniciar sesión</a>
+                    <a class="btn btn-outline-light btn-sm" href="{{ url_for('login') }}">Iniciar sesión</a>
                 {% endif %}
             </div>
         </div>
