@@ -22,6 +22,33 @@ def requiere_login(f):
     return decorada
 
 
+def _validar_datos_producto(clave, descripcion, unidad, precio_raw, existencia_raw):
+    if not clave or len(clave) > 6:
+        return None, "La clave es obligatoria y máximo de 6 caracteres."
+    if not descripcion or len(descripcion) > 80:
+        return None, "La descripción es obligatoria y máximo de 80 caracteres."
+    if not unidad or len(unidad) > 10:
+        return None, "La unidad es obligatoria y máximo de 10 caracteres."
+
+    try:
+        precio = float(precio_raw)
+        existencia = int(existencia_raw)
+    except (TypeError, ValueError):
+        return None, "Precio y existencia deben ser números válidos."
+
+    if precio < 0 or existencia < 0:
+        return None, "Precio y existencia no pueden ser negativos."
+
+    return (precio, existencia), None
+
+
+def _mensaje_error_amigable(detalle):
+    texto = str(detalle or "").lower()
+    if "producto_pkey" in texto or "ya existe la llave" in texto or "duplicate key" in texto:
+        return "Ya existe un producto con esa clave."
+    return "No se pudo guardar el producto. Revisa los datos e intenta de nuevo."
+
+
 @app.route("/")
 def home():
     return render_template(
@@ -68,7 +95,7 @@ def productos():
         encontrado = dao.buscar(clave_busqueda)
         lista_productos = [encontrado] if encontrado else []
         if not encontrado:
-            flash(f"No se encontró ningún producto con la clave '{clave_busqueda}'.", "warning")
+            flash(f"No se encontró un producto con la clave '{clave_busqueda}'.", "warning")
     else:
         resultado = dao.consultar()
         lista_productos = resultado if resultado else []
@@ -82,6 +109,79 @@ def productos():
     )
 
 
+@app.route("/productos/nuevo", methods=["GET", "POST"])
+@requiere_login
+def nuevo_producto():
+    if request.method == "POST":
+        clave = request.form.get("clave", "").strip()
+        descripcion = request.form.get("descripcion", "").strip()
+        unidad = request.form.get("unidad", "").strip()
+        precio_raw = request.form.get("precio", "").strip()
+        existencia_raw = request.form.get("existencia", "").strip()
+
+        datos_form = {
+            "clave": clave,
+            "descripcion": descripcion,
+            "unidad": unidad,
+            "precio": precio_raw,
+            "existencia": existencia_raw,
+        }
+
+        valores_num, error_msg = _validar_datos_producto(
+            clave, descripcion, unidad, precio_raw, existencia_raw
+        )
+        if error_msg:
+            flash(error_msg, "danger")
+            return render_template(
+                "producto_form.html",
+                titulo="Nuevo producto",
+                datos=datos_form,
+                producto_editar=None,
+            )
+
+        precio, existencia = valores_num
+
+        try:
+            dao = ProductoDAO()
+            resultado = dao.insertar(clave, descripcion, unidad, precio, existencia)
+            if resultado is False or resultado is None:
+                flash("No se pudo guardar el producto.", "danger")
+                return render_template(
+                    "producto_form.html",
+                    titulo="Nuevo producto",
+                    datos=datos_form,
+                    producto_editar=None,
+                )
+
+            texto_res = str(resultado).strip()
+            if "error" in texto_res.lower() or "ya existe" in texto_res.lower() or "llave duplicada" in texto_res.lower():
+                flash(_mensaje_error_amigable(texto_res), "danger")
+                return render_template(
+                    "producto_form.html",
+                    titulo="Nuevo producto",
+                    datos=datos_form,
+                    producto_editar=None,
+                )
+
+            flash(texto_res if texto_res else "Producto guardado.", "success")
+            return redirect(url_for("productos"))
+        except Exception as e:
+            flash(_mensaje_error_amigable(e), "danger")
+            return render_template(
+                "producto_form.html",
+                titulo="Nuevo producto",
+                datos=datos_form,
+                producto_editar=None,
+            )
+
+    return render_template(
+        "producto_form.html",
+        titulo="Nuevo producto",
+        datos={},
+        producto_editar=None,
+    )
+
+
 @app.route("/productos/guardar", methods=["POST"])
 @requiere_login
 def guardar_producto():
@@ -89,28 +189,34 @@ def guardar_producto():
     clave = request.form.get("clave", "").strip()
     descripcion = request.form.get("descripcion", "").strip()
     unidad = request.form.get("unidad", "").strip()
+    precio_raw = request.form.get("precio", "").strip()
+    existencia_raw = request.form.get("existencia", "").strip()
 
-    try:
-        precio = float(request.form.get("precio", "0"))
-        existencia = int(request.form.get("existencia", "0"))
-    except ValueError:
-        flash("Precio y existencia deben ser valores numéricos válidos.", "danger")
+    valores_num, error_msg = _validar_datos_producto(
+        clave, descripcion, unidad, precio_raw, existencia_raw
+    )
+    if error_msg:
+        flash(error_msg, "danger")
         return redirect(url_for("productos"))
 
+    precio, existencia = valores_num
     dao = ProductoDAO()
 
-    if modo == "editar":
-        ok = dao.modificar(clave, descripcion, unidad, precio, existencia)
-        if ok:
-            flash("Producto actualizado correctamente.", "success")
+    try:
+        if modo == "editar":
+            ok = dao.modificar(clave, descripcion, unidad, precio, existencia)
+            if ok:
+                flash("Producto actualizado.", "success")
+            else:
+                flash("No se pudo actualizar el producto.", "danger")
         else:
-            flash("No se pudo actualizar el producto.", "danger")
-    else:
-        ok = dao.insertar(clave, descripcion, unidad, precio, existencia)
-        if ok:
-            flash("Producto agregado correctamente.", "success")
-        else:
-            flash("No se pudo agregar el producto (verifica que la clave no exista).", "danger")
+            ok = dao.insertar(clave, descripcion, unidad, precio, existencia)
+            if ok:
+                flash("Producto guardado.", "success")
+            else:
+                flash("Ya existe un producto con esa clave.", "danger")
+    except Exception as e:
+        flash(_mensaje_error_amigable(e), "danger")
 
     return redirect(url_for("productos"))
 
@@ -121,7 +227,7 @@ def editar_producto(clave):
     dao = ProductoDAO()
     producto = dao.buscar(clave)
     if not producto:
-        flash("El producto solicitado no existe.", "warning")
+        flash("El producto no existe.", "warning")
         return redirect(url_for("productos"))
 
     resultado = dao.consultar()
@@ -140,11 +246,14 @@ def editar_producto(clave):
 @requiere_login
 def eliminar_producto(clave):
     dao = ProductoDAO()
-    ok = dao.eliminar(clave)
-    if ok:
-        flash("Producto eliminado correctamente.", "success")
-    else:
-        flash("No se pudo eliminar el producto.", "danger")
+    try:
+        ok = dao.eliminar(clave)
+        if ok:
+            flash("Producto eliminado.", "success")
+        else:
+            flash("No se pudo eliminar el producto.", "danger")
+    except Exception as e:
+        flash(_mensaje_error_amigable(e), "danger")
     return redirect(url_for("productos"))
 
 
@@ -172,7 +281,7 @@ def login():
 @app.route("/logout")
 def logout():
     session.clear()
-    flash("Sesión cerrada correctamente.", "info")
+    flash("Sesión cerrada.", "info")
     return redirect(url_for("login"))
 
 
