@@ -1,8 +1,17 @@
-﻿from decimal import Decimal, InvalidOperation
+﻿import re
+from decimal import Decimal, InvalidOperation
 from modelo.conexion.conexionbd import ConexionBD
 
 
 class ProductoDAO:
+    ESQUEMA = "inventario"
+
+    def _esquema_seguro(self):
+        esquema = (self.ESQUEMA or "inventario").strip()
+        if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", esquema):
+            raise ValueError("Nombre de esquema no válido.")
+        return esquema
+
     def _limpiar_fila(self, fila):
         if not fila:
             return None
@@ -45,9 +54,10 @@ class ProductoDAO:
         try:
             if not bd.conectar():
                 return []
+            esquema = self._esquema_seguro()
             conn = bd.obtener_conexion()
             with conn.cursor() as cur:
-                cur.execute("SELECT * FROM inventario.fn_consultar_productos()")
+                cur.execute(f"SELECT * FROM {esquema}.fn_consultar_productos()")
                 filas = cur.fetchall()
             bd.confirmar()
             return [self._limpiar_fila(fila) for fila in filas]
@@ -63,11 +73,12 @@ class ProductoDAO:
         try:
             if not bd.conectar():
                 return None
+            esquema = self._esquema_seguro()
             conn = bd.obtener_conexion()
             clave_limpia = clave.strip() if isinstance(clave, str) else clave
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT * FROM inventario.fn_buscar_producto(%s)",
+                    f"SELECT * FROM {esquema}.fn_buscar_producto(%s)",
                     (clave_limpia,),
                 )
                 fila = cur.fetchone()
@@ -85,6 +96,7 @@ class ProductoDAO:
         try:
             if not bd.conectar():
                 return "No se pudo conectar a la base de datos."
+            esquema = self._esquema_seguro()
             conn = bd.obtener_conexion()
             clave_limpia = clave.strip() if isinstance(clave, str) else clave
             desc_limpia = descripcion.strip() if isinstance(descripcion, str) else descripcion
@@ -94,7 +106,7 @@ class ProductoDAO:
 
             with conn.cursor() as cur:
                 cur.execute(
-                    "CALL inventario.sp_insertar_producto(%s, %s, %s, %s::money, %s)",
+                    f"CALL {esquema}.sp_insertar_producto(%s, %s, %s, %s::money, %s)",
                     (clave_limpia, desc_limpia, unidad_limpia, precio_num, existencia_num),
                 )
             bd.confirmar()
@@ -113,6 +125,7 @@ class ProductoDAO:
         try:
             if not bd.conectar():
                 return "No se pudo conectar a la base de datos."
+            esquema = self._esquema_seguro()
             conn = bd.obtener_conexion()
             clave_limpia = clave.strip() if isinstance(clave, str) else clave
             desc_limpia = descripcion.strip() if isinstance(descripcion, str) else descripcion
@@ -122,7 +135,7 @@ class ProductoDAO:
 
             with conn.cursor() as cur:
                 cur.execute(
-                    "CALL inventario.sp_modificar_producto(%s, %s, %s, %s::money, %s)",
+                    f"CALL {esquema}.sp_modificar_producto(%s, %s, %s, %s::money, %s)",
                     (clave_limpia, desc_limpia, unidad_limpia, precio_num, existencia_num),
                 )
             bd.confirmar()
@@ -141,12 +154,13 @@ class ProductoDAO:
         try:
             if not bd.conectar():
                 return "No se pudo conectar a la base de datos."
+            esquema = self._esquema_seguro()
             conn = bd.obtener_conexion()
             clave_limpia = clave.strip() if isinstance(clave, str) else clave
 
             with conn.cursor() as cur:
                 cur.execute(
-                    "CALL inventario.sp_eliminar_producto(%s)",
+                    f"CALL {esquema}.sp_eliminar_producto(%s)",
                     (clave_limpia,),
                 )
             bd.confirmar()
