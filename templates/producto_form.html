@@ -1,6 +1,6 @@
 ﻿{% extends "base.html" %}
 
-{% block title %}{{ titulo or 'Nuevo producto' }}{% endblock %}
+{% block title %}{{ titulo or ('Editar producto' if producto_editar else 'Nuevo producto') }}{% endblock %}
 
 {% block content %}
 <div class="py-3">
@@ -11,20 +11,8 @@
                     <h4 class="mb-0">{{ 'Editar producto' if producto_editar else 'Nuevo producto' }}</h4>
                 </div>
                 <div class="card-body">
-                    {% with mensajes = get_flashed_messages(with_categories=true) %}
-                        {% if mensajes %}
-                            {% for categoria, mensaje in mensajes %}
-                                <div class="alert alert-{{ categoria if categoria in ['primary','secondary','success','danger','warning','info','light','dark'] else 'info' }} alert-dismissible fade show" role="alert">
-                                    {{ mensaje }}
-                                    <button type="button" class="close" data-dismiss="alert" aria-label="Cerrar">
-                                        <span aria-hidden="true">&times;</span>
-                                    </button>
-                                </div>
-                            {% endfor %}
-                        {% endif %}
-                    {% endwith %}
-
-                    <form method="POST" action="{{ url_for('nuevo_producto') }}" novalidate>
+                    {% set action_url = url_for('editar_producto', clave=producto_editar.clave) if producto_editar else url_for('nuevo_producto') %}
+                    <form method="POST" action="{{ action_url }}" novalidate>
                         <div class="form-group">
                             <label for="clave" class="form-label">Clave</label>
                             <input
@@ -34,9 +22,16 @@
                                 name="clave"
                                 maxlength="6"
                                 value="{{ datos.clave if datos else '' }}"
+                                {% if producto_editar %}readonly{% endif %}
                                 required
                             >
-                            <small class="form-text text-muted">Máximo 6 caracteres.</small>
+                            <small class="form-text text-muted">
+                                {% if producto_editar %}
+                                    La clave no se puede modificar.
+                                {% else %}
+                                    Máximo 6 caracteres.
+                                {% endif %}
+                            </small>
                         </div>
 
                         <div class="form-group">
